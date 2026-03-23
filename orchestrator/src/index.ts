@@ -18,8 +18,6 @@ const RESULTS_DIR = path.join(ROOT, "results");
 const PORT_MAP: Record<string, number> = {
   go: 3001,
   nodejs: 3002,
-  python: 3003,
-  ruby: 3004,
 };
 
 function discoverParticipants(): Participant[] {
@@ -27,7 +25,7 @@ function discoverParticipants(): Participant[] {
   return entries
     .filter((e) => e.isDirectory())
     .filter((e) =>
-      existsSync(path.join(PARTICIPANTS_DIR, e.name, "docker-compose.yml"))
+      existsSync(path.join(PARTICIPANTS_DIR, e.name, "docker-compose.yml")),
     )
     .map((e) => ({
       name: e.name,
@@ -71,7 +69,7 @@ async function runParticipant(p: Participant): Promise<ParticipantResult> {
     result.correctness = runCorrectnessTests(p);
     if (result.correctness) {
       console.log(
-        `  Resultado: ${result.correctness.passed}/${result.correctness.total} passaram`
+        `  Resultado: ${result.correctness.passed}/${result.correctness.total} passaram`,
       );
     }
 
@@ -99,7 +97,7 @@ async function main() {
   // Discover
   const participants = discoverParticipants();
   console.log(
-    `Participantes encontrados: ${participants.map((p) => p.name).join(", ")}`
+    `Participantes encontrados: ${participants.map((p) => p.name).join(", ")}`,
   );
 
   if (participants.length === 0) {
@@ -109,7 +107,7 @@ async function main() {
 
   // Run each sequentially
   const results: ParticipantResult[] = [];
-  for (const p of participants) {
+  for (const p of participants.reverse()) {
     const result = await runParticipant(p);
     results.push(result);
   }

@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type {
   Participant,
@@ -11,26 +11,23 @@ import type {
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
-export function runCorrectnessTests(
-  p: Participant
-): CorrectnessResult | null {
+export function runCorrectnessTests(p: Participant): CorrectnessResult | null {
   const testsDir = path.join(ROOT, "tests/correctness");
   const outputFile = path.join(ROOT, `results/${p.name}-correctness.json`);
 
+  rmSync(outputFile, { force: true });
+
   try {
-    execSync(
-      `npx vitest run --reporter=json --outputFile="${outputFile}"`,
-      {
-        cwd: testsDir,
-        encoding: "utf-8",
-        stdio: "pipe",
-        timeout: 120_000,
-        env: {
-          ...process.env,
-          API_URL: `http://host.docker.internal:${p.port}`,
-        },
-      }
-    );
+    execSync(`npx vitest run --reporter=json --outputFile="${outputFile}"`, {
+      cwd: testsDir,
+      encoding: "utf-8",
+      stdio: "pipe",
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        API_URL: `http://localhost:${p.port}`,
+      },
+    });
   } catch {
     // vitest exits with non-zero if tests fail, that's expected
   }
@@ -48,7 +45,7 @@ export function runCorrectnessTests(
         status: t.status === "passed" ? "passed" : "failed",
         duration: t.duration ?? 0,
         error: t.failureMessages?.[0],
-      }))
+      })),
     );
 
     const passed = tests.filter((t: any) => t.status === "passed").length;
@@ -67,23 +64,27 @@ export function runCorrectnessTests(
 
 export function runLoadTests(p: Participant): LoadResult | null {
   const loadDir = path.join(ROOT, "tests/load");
-  const throughputOutput = path.join(
-    ROOT,
-    `results/${p.name}-throughput.json`
-  );
+  const throughputOutput = path.join(ROOT, `results/${p.name}-throughput.json`);
   const latencyOutput = path.join(ROOT, `results/${p.name}-latency.json`);
+
+  rmSync(throughputOutput, { force: true });
+  rmSync(latencyOutput, { force: true });
 
   // Throughput test
   let throughput: ThroughputResult | null = null;
   try {
     execSync(
-      `k6 run --out json=/dev/null -e BASE_URL=http://host.docker.internal:${p.port} -e OUTPUT_FILE=${throughputOutput} throughput.js`,
+      `k6 run --out json=/dev/null -e BASE_URL=http://localhost:${p.port} -e OUTPUT_FILE=${throughputOutput} throughput.js`,
       {
         cwd: loadDir,
         encoding: "utf-8",
         stdio: "inherit",
         timeout: 120_000,
-      }
+        env: {
+          ...process.env,
+          K6_SUMMARY_TREND_STATS: "avg,min,med,max,p(90),p(95),p(99)",
+        },
+      },
     );
   } catch {
     // k6 exits non-zero when thresholds are crossed, that's expected
@@ -94,7 +95,8 @@ export function runLoadTests(p: Participant): LoadResult | null {
       throughput = {
         totalRequests: raw.metrics?.http_reqs?.values?.count ?? 0,
         rps: raw.metrics?.http_reqs?.values?.rate ?? 0,
-        errorRate: raw.errorRate ?? 0,
+        errorRate:
+          raw.metrics?.http_req_failed?.values?.rate ?? raw.errorRate ?? 0,
         duration: raw.state?.testRunDurationMs ?? 0,
       };
     }
@@ -106,13 +108,17 @@ export function runLoadTests(p: Participant): LoadResult | null {
   let latency: LatencyResult | null = null;
   try {
     execSync(
-      `k6 run --out json=/dev/null -e BASE_URL=http://host.docker.internal:${p.port} -e OUTPUT_FILE=${latencyOutput} latency.js`,
+      `k6 run --out json=/dev/null -e BASE_URL=http://localhost:${p.port} -e OUTPUT_FILE=${latencyOutput} latency.js`,
       {
         cwd: loadDir,
         encoding: "utf-8",
         stdio: "inherit",
         timeout: 120_000,
-      }
+        env: {
+          ...process.env,
+          K6_SUMMARY_TREND_STATS: "avg,min,med,max,p(90),p(95),p(99)",
+        },
+      },
     );
   } catch {
     // k6 exits non-zero when thresholds are crossed, that's expected
@@ -120,9 +126,9 @@ export function runLoadTests(p: Participant): LoadResult | null {
   try {
     if (existsSync(latencyOutput)) {
       const raw = JSON.parse(readFileSync(latencyOutput, "utf-8"));
-      const p50 = raw.metrics?.http_req_duration?.values?.["p(50)"] ?? 0;
+      const p50 = raw.metrics?.http_req_duration?.values?.med ?? 0;
       const p95 = raw.metrics?.http_req_duration?.values?.["p(95)"] ?? 0;
-      const p99 = raw.metrics?.http_req_duration?.values?.["p(99)"] ?? 0;
+      const p99 = raw.metrics?.http_req_duration?.values?.["p(99)"] ?? p95;
       latency = {
         p50,
         p95,

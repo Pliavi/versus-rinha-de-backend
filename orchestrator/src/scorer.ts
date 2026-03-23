@@ -13,6 +13,8 @@ const CRITICAL_TESTS = [
   "redirect-basic",
   "create-basic",
   "delete-existing",
+  "idempotent-create",
+  "qr-code-basic",
 ];
 
 function isCriticalTest(name: string): boolean {
@@ -26,7 +28,7 @@ function scoreCorrectness(result: CorrectnessResult | null): number {
   let score = (result.passed / result.total) * 500;
 
   const failedCritical = result.tests.some(
-    (t) => t.status === "failed" && isCriticalTest(t.name)
+    (t) => t.status === "failed" && isCriticalTest(t.name),
   );
 
   if (failedCritical) {
@@ -37,7 +39,7 @@ function scoreCorrectness(result: CorrectnessResult | null): number {
 }
 
 export function calculateScores(
-  results: ParticipantResult[]
+  results: ParticipantResult[],
 ): ParticipantResult[] {
   // Score correctness independently
   for (const r of results) {
@@ -83,7 +85,7 @@ export function calculateScores(
 }
 
 export function generateFinalResults(
-  results: ParticipantResult[]
+  results: ParticipantResult[],
 ): FinalResults {
   const scored = calculateScores(results);
 

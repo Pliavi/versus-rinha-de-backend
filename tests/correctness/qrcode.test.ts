@@ -6,7 +6,7 @@ describe("QR Code operations", () => {
     await cleanup();
   });
 
-  it.skip("qr-code-basic: GET /urls/:id/qr returns base64 PNG QR code", async () => {
+  it("qr-code-basic: GET /urls/:id/qr returns base64 PNG QR code", async () => {
     const created = await createUrl({ url: "https://example.com/qr-test" });
 
     const res = await api(`/urls/${created.id}/qr`);
@@ -19,6 +19,12 @@ describe("QR Code operations", () => {
 
     // Decode base64 and verify PNG magic bytes
     const buffer = Buffer.from(body.qr_code, "base64");
+
+    console.log(
+      "First 8 bytes of QR code PNG as int:",
+      Array.from(buffer.slice(0, 8)).map((b) => b.toString()),
+    );
+
     expect(buffer.length).toBeGreaterThan(8);
 
     // PNG starts with: 137 80 78 71 13 10 26 10

@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+export HOST_PROJECT_PATH="${HOST_PROJECT_PATH:-$ROOT_DIR}"
 
 echo "=== Rinha de Backend - Encurtador de URL ==="
 echo ""

@@ -2,12 +2,12 @@ import * as QRCode from "qrcode";
 
 export const generateQrCode = async (dataToEncode: string): Promise<string> => {
   return new Promise((resolve, reject) => {
-    QRCode.toDataURL(dataToEncode, function (err, code) {
+    QRCode.toBuffer(dataToEncode, (err, buffer) => {
       if (err) {
         reject(err);
-        return;
+      } else {
+        resolve(buffer.toString("base64"));
       }
-      resolve(code);
     });
   });
 };

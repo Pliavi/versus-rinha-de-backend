@@ -3,7 +3,7 @@ import { check, sleep } from "k6";
 import { SharedArray } from "k6/data";
 import { randomString } from "https://jslib.k6.io/k6-utils/1.4.0/index.js";
 
-const BASE_URL = __ENV.BASE_URL || "http://host.docker.internal:3000";
+const BASE_URL = __ENV.BASE_URL || "http://localhost:3000";
 const OUTPUT_FILE = __ENV.OUTPUT_FILE || "throughput-results.json";
 
 export const options = {
@@ -13,7 +13,7 @@ export const options = {
     { duration: "10s", target: 0 },
   ],
   thresholds: {
-    http_req_failed: ["rate<0.50"],
+    http_req_failed: ["rate<0.05"],
   },
 };
 
@@ -26,7 +26,7 @@ export function setup() {
     const res = http.post(
       `${BASE_URL}/urls`,
       JSON.stringify({ url: `https://example.com/page/${i}` }),
-      { headers: { "Content-Type": "application/json" } }
+      { headers: { "Content-Type": "application/json" } },
     );
     if (res.status === 201) {
       urls.push(JSON.parse(res.body));
@@ -48,7 +48,7 @@ export default function (data) {
     check(res, {
       "redirect status 301": (r) => r.status === 301,
     });
-  } else if (rand < 0.70) {
+  } else if (rand < 0.7) {
     // 15% create (mix of new and duplicate URLs to test idempotency)
     const isRepeat = Math.random() < 0.3;
     const targetUrl = isRepeat
@@ -57,19 +57,19 @@ export default function (data) {
     const res = http.post(
       `${BASE_URL}/urls`,
       JSON.stringify({ url: targetUrl }),
-      { headers: { "Content-Type": "application/json" } }
+      { headers: { "Content-Type": "application/json" } },
     );
     check(res, {
       "create status ok": (r) => r.status === 201 || r.status === 200,
     });
-  } else if (rand < 0.80) {
+  } else if (rand < 0.8) {
     // 10% get details
     const url = urls[Math.floor(Math.random() * urls.length)];
     const res = http.get(`${BASE_URL}/urls/${url.id}`);
     check(res, {
       "get status 200": (r) => r.status === 200,
     });
-  } else if (rand < 0.90) {
+  } else if (rand < 0.9) {
     // 10% stats
     const url = urls[Math.floor(Math.random() * urls.length)];
     const res = http.get(`${BASE_URL}/urls/${url.id}/stats`);
@@ -88,9 +88,7 @@ export default function (data) {
 
 export function handleSummary(data) {
   // Calculate error rate
-  const totalReqs = data.metrics.http_reqs?.values?.count || 0;
-  const failedReqs = data.metrics.http_req_failed?.values?.passes || 0;
-  const errorRate = totalReqs > 0 ? failedReqs / totalReqs : 0;
+  const errorRate = data.metrics.http_req_failed?.values?.rate || 0;
 
   const result = {
     metrics: data.metrics,

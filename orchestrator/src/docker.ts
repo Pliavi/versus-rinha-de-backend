@@ -1,5 +1,18 @@
-import { execSync, type ExecSyncOptionsWithStringEncoding } from "node:child_process";
+import {
+  execSync,
+  type ExecSyncOptionsWithStringEncoding,
+} from "node:child_process";
+import path from "node:path";
 import type { Participant } from "./types.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "../..");
+
+function dockerEnv() {
+  return {
+    ...process.env,
+    HOST_PROJECT_PATH: process.env.HOST_PROJECT_PATH ?? ROOT,
+  };
+}
 
 const execOpts: ExecSyncOptionsWithStringEncoding = {
   encoding: "utf-8",
@@ -11,6 +24,7 @@ export function buildParticipant(p: Participant): void {
   execSync(`docker compose -p rinha-${p.name} build`, {
     ...execOpts,
     cwd: p.dir,
+    env: dockerEnv(),
     stdio: "inherit",
     timeout: 300_000,
   });
@@ -21,6 +35,7 @@ export function startParticipant(p: Participant): void {
   execSync(`APP_PORT=${p.port} docker compose -p rinha-${p.name} up -d`, {
     ...execOpts,
     cwd: p.dir,
+    env: dockerEnv(),
     stdio: "inherit",
     timeout: 60_000,
   });
@@ -32,6 +47,7 @@ export function stopParticipant(p: Participant): void {
     execSync(`docker compose -p rinha-${p.name} down -v --remove-orphans`, {
       ...execOpts,
       cwd: p.dir,
+      env: dockerEnv(),
       stdio: "inherit",
       timeout: 60_000,
     });
@@ -42,9 +58,9 @@ export function stopParticipant(p: Participant): void {
 
 export async function waitForHealth(
   p: Participant,
-  timeoutMs = 30_000
+  timeoutMs = 30_000,
 ): Promise<boolean> {
-  const url = `http://host.docker.internal:${p.port}/health`;
+  const url = `http://localhost:${p.port}/health`;
   const start = Date.now();
 
   while (Date.now() - start < timeoutMs) {

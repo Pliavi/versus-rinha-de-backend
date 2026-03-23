@@ -6,6 +6,12 @@ import { validateURL } from "./validateURL.js";
 import { isPastDate } from "./isPastDate.js";
 import type { CreateUrlDto } from "./types";
 import { validateCustomCode } from "./validateCustomCode.js";
+import {
+  addToCodeCache,
+  addToURLCache,
+  isInCodeCache,
+  isInURLCache,
+} from "./LRUCache.js";
 
 function generateUID() {
   // I generate the UID from two parts here
@@ -52,7 +58,10 @@ app.get("/urls", async (request, reply) => {
     prisma.url.count(),
   ]);
 
-  const data = urls.map((url) => ({ id: url.id }));
+  const data = urls.map((url) => ({
+    id: url.id,
+    created_at: url.createdAt.toISOString(),
+  }));
 
   return reply.status(200).send({
     data,
@@ -87,14 +96,36 @@ app.post("/urls", async (request, reply) => {
     return reply.status(400).send({ error: "Expiration date is in the past" });
   }
 
+  const isCachedUrl = isInURLCache(url.url);
+  addToURLCache(url.url);
+
+  const isCachedCode = url.custom_code ? isInCodeCache(url.custom_code) : false;
+
+  if (isCachedCode) {
+    return reply.status(409).send({ error: "Custom code already in use" });
+  } else if (url.custom_code) {
+    addToCodeCache(url.custom_code);
+  }
+
   try {
     const result = await prisma.$transaction(
       async (tx) => {
-        const existingUrl = await tx.url.findFirst({
-          where: {
-            url: url.url,
-          },
-        });
+        // if (url.custom_code && !isCachedCode) {
+        //   const existentCode = await tx.url.findFirst({
+        //     where: {
+        //       code: url.custom_code,
+        //     },
+        //   });
+
+        //   if (existentCode) {
+        //     return {
+        //       status: 409 as const,
+        //       data: { error: "Custom code already in use" },
+        //     };
+        //   }
+        // }
+
+        const existingUrl = await retryFindUrlByUrl(tx, url.url, isCachedUrl);
 
         if (existingUrl) {
           return {
@@ -110,21 +141,6 @@ app.post("/urls", async (request, reply) => {
               updated_at: existingUrl.updatedAt.toISOString(),
             },
           };
-        }
-
-        if (url.custom_code) {
-          const existentCode = await tx.url.findFirst({
-            where: {
-              code: url.custom_code,
-            },
-          });
-
-          if (existentCode) {
-            return {
-              status: 409 as const,
-              data: { error: "Custom code already in use" },
-            };
-          }
         }
 
         const createdUrl = await tx.url.create({
@@ -319,7 +335,9 @@ app.get("/urls/:id/qr", async (request, reply) => {
     return reply.status(404).send({ error: "URL not found" });
   }
   const shortUrl = `http://host.docker.internal:${port}/${url.code}`;
-  const data = { qr_code: await generateQrCode(shortUrl) };
+
+  const QRCodePng = await generateQrCode(shortUrl);
+  const data = { qr_code: QRCodePng };
 
   return reply.status(200).send(data);
 });
@@ -347,3 +365,23 @@ const port = Number(process.env.PORT) || 3000;
 app.listen({ port, host: "0.0.0.0" }).then(() => {
   console.log(`Server listening on port ${port}`);
 });
+
+async function retryFindUrlByUrl(
+  tx: Prisma.TransactionClient,
+  url: string,
+  inCache: boolean,
+  retries = 5,
+) {
+  const res = await tx.url.findFirst({
+    where: {
+      url,
+    },
+  });
+
+  if (!res && inCache && retries > 0) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return await retryFindUrlByUrl(tx, url, true, retries - 1);
+  }
+
+  return res;
+}
